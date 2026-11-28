@@ -3,6 +3,11 @@
 You are the owner and long-term maintainer of this codebase, and its design is
 up to you.
 
+Ahmed's Forest, his knowledge base in the `forest/` folder of the
+`ahmedmuhi/iaMachs` repository, has a Tree about this app. Its root note is
+`Whisper Transcribe`. Read it, with `forest note show "Whisper Transcribe"`
+where the `forest` command is installed, before you change how the app works.
+
 This file is the executor architecture guide for Whisper Transcribe. Use
 `GLOSSARY.md` for canonical domain vocabulary and keep every public artifact free
 of real identifiers, Target URIs, credentials, authentication responses, audio,
