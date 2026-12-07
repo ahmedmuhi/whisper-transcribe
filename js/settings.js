@@ -7,6 +7,7 @@ import {
     DEFAULT_MODEL_TYPE,
     DEFAULT_THEME_PALETTE,
     ID,
+    INPUT_DEVICE_ALIAS_IDS,
     MAI_TRANSCRIBE_STYLES,
     MESSAGES,
     MODEL_TYPES,
@@ -601,7 +602,7 @@ export class Settings {
         }
 
         devices
-            .filter((device) => device.deviceId !== 'default')
+            .filter((device) => !INPUT_DEVICE_ALIAS_IDS.includes(device.deviceId))
             .forEach((device) => {
                 const option = document.createElement('option');
                 option.value = device.deviceId;
