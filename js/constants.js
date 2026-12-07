@@ -85,6 +85,17 @@ export const THEME_PALETTE_ATTRIBUTE = 'data-palette';
 export const THEME_PALETTE_VALUE_ATTRIBUTE = 'data-palette-value';
 
 /**
+ * Device ids that Chromium reports from enumerateDevices() as aliases for a
+ * real device rather than as devices of their own. 'default' exists on every
+ * platform; 'communications' exists on Windows only, where it points at the
+ * Windows default communications device. The input device list leaves both
+ * out, because each one repeats a microphone that is already listed under its
+ * own id, and the list's "System default" option already covers 'default'.
+ * @constant {ReadonlyArray<string>} INPUT_DEVICE_ALIAS_IDS
+ */
+export const INPUT_DEVICE_ALIAS_IDS = Object.freeze(['default', 'communications']);
+
+/**
  * Recording environment profiles that control browser audio processing.
  * @constant {Object} RECORDING_ENVIRONMENTS
  */

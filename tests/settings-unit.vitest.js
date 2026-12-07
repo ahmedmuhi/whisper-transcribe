@@ -551,3 +551,52 @@ describe('Settings startup status', () => {
         settings.destroy();
     });
 });
+
+describe('Settings input device list', () => {
+    function mockDevices(devices) {
+        navigator.mediaDevices.enumerateDevices = vi.fn().mockResolvedValue(devices);
+    }
+
+    function optionsOf(select) {
+        return [...select.options].map((option) => [option.value, option.textContent]);
+    }
+
+    it('lists each Windows microphone once, without the default and communications aliases', async () => {
+        // Chromium on Windows adds two alias entries that point at real devices.
+        mockDevices([
+            { kind: 'audioinput', deviceId: 'default', label: 'Default - Microphone (Fixture USB Mic)' },
+            { kind: 'audioinput', deviceId: 'communications', label: 'Communications - Microphone (Fixture USB Mic)' },
+            { kind: 'audioinput', deviceId: 'array-id', label: 'Microphone Array (Fixture Built-in)' },
+            { kind: 'audioinput', deviceId: 'usb-id', label: 'Microphone (Fixture USB Mic)' },
+            { kind: 'audiooutput', deviceId: 'default', label: 'Default - Speakers' }
+        ]);
+        const settings = new Settings();
+
+        await settings.populateDeviceList();
+
+        expect(optionsOf(document.getElementById(ID.INPUT_DEVICE))).toEqual([
+            ['', 'System default'],
+            ['array-id', 'Microphone Array (Fixture Built-in)'],
+            ['usb-id', 'Microphone (Fixture USB Mic)']
+        ]);
+        settings.destroy();
+    });
+
+    it('lists each macOS microphone once, where only the default alias exists', async () => {
+        mockDevices([
+            { kind: 'audioinput', deviceId: 'default', label: 'Default - Fixture USB Mic' },
+            { kind: 'audioinput', deviceId: 'usb-id', label: 'Fixture USB Mic' },
+            { kind: 'audioinput', deviceId: 'built-in-id', label: 'Fixture Built-in Microphone' }
+        ]);
+        const settings = new Settings();
+
+        await settings.populateDeviceList();
+
+        expect(optionsOf(document.getElementById(ID.INPUT_DEVICE))).toEqual([
+            ['', 'System default'],
+            ['usb-id', 'Fixture USB Mic'],
+            ['built-in-id', 'Fixture Built-in Microphone']
+        ]);
+        settings.destroy();
+    });
+});
