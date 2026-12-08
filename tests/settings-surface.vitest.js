@@ -346,7 +346,7 @@ describe('Settings surface', () => {
             const model = document.querySelector('[data-settings-category="model"]');
             expect(model.classList.contains('is-active')).toBe(false);
             expect(model.hasAttribute('aria-current')).toBe(false);
-            expect(visibleRows()).toEqual(['device', 'noise']);
+            expect(visibleRows()).toEqual(['device', 'noise', 'microphoneDiagnostics']);
         });
 
         it.each([

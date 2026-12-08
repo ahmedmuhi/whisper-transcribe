@@ -51,7 +51,7 @@
         "dist/assets/audio-converter.worker-*.js",
         "dist/assets/pcm-capture.worklet-*.js"
       ],
-      "limit": "26 kB"
+      "limit": "27 kB"
     },
     {
       "name": "authentication runtime",

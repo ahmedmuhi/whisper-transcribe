@@ -174,6 +174,7 @@ export class PermissionManager {
 
             let stream;
             let usedBrowserDefaults = false;
+            const getUserMediaStartedAt = performance.now();
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
                     audio: audioConstraints
@@ -197,7 +198,8 @@ export class PermissionManager {
                 stream,
                 requested: preferredConnected ? 'preferred' : 'system-default',
                 requestedLabel: device?.label || '',
-                usedBrowserDefaults
+                usedBrowserDefaults,
+                browserGrantMs: performance.now() - getUserMediaStartedAt
             });
 
             // Log actual applied settings — browsers treat constraints as hints

@@ -105,8 +105,11 @@ export function stopMicrophoneDiagnostics() {
  * @param {string} details.requested - 'preferred' or 'system-default'
  * @param {string} [details.requestedLabel] - Label of the microphone asked for
  * @param {boolean} [details.usedBrowserDefaults] - True when the app's constraints were rejected
+ * @param {number} [details.browserGrantMs] - How long the browser took to hand over the microphone
  */
-export function beginMicrophoneRecord({ stream, requested, requestedLabel = '', usedBrowserDefaults = false }) {
+export function beginMicrophoneRecord({
+    stream, requested, requestedLabel = '', usedBrowserDefaults = false, browserGrantMs = null
+}) {
     if (current) finish('superseded');
     const track = stream?.getAudioTracks?.()?.[0];
     const settings = track?.getSettings?.() || {};
@@ -117,6 +120,7 @@ export function beginMicrophoneRecord({ stream, requested, requestedLabel = '', 
         requestedLabel,
         openedLabel: track?.label || '',
         usedBrowserDefaults,
+        timings: { browserGrantMs: browserGrantMs === null ? null : Math.round(browserGrantMs) },
         track: {
             readyState: track?.readyState ?? null,
             muted: track?.muted ?? null,
@@ -142,6 +146,20 @@ export function noteMicrophoneLevel(level) {
     levels.sum += level;
     if (level >= PINNED_LEVEL) levels.pinned += 1;
     if (level < SILENT_LEVEL) levels.silent += 1;
+}
+
+/**
+ * Adds how long each step took between pressing Record and the recording
+ * starting: the sign-in check, getting the microphone (which includes the
+ * browser's grant), and setting up the capture.
+ *
+ * @param {Object<string, number>} timings - Durations in milliseconds
+ */
+export function noteMicrophoneTimings(timings) {
+    if (!current) return;
+    for (const [name, ms] of Object.entries(timings)) {
+        if (Number.isFinite(ms)) current.timings[name] = Math.round(ms);
+    }
 }
 
 /**

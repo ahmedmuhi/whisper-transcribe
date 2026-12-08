@@ -12,6 +12,7 @@ import {
     initMicrophoneDiagnostics,
     noteMicrophoneEvent,
     noteMicrophoneLevel,
+    noteMicrophoneTimings,
     readMicrophoneDiagnostics,
     stopMicrophoneDiagnostics
 } from '../js/microphone-diagnostics.js';
@@ -101,6 +102,20 @@ describe('microphone diagnostics', () => {
         expect(record.outcome).toBe('error');
         expect(record.error).toBe('The selected audio could not be decoded. Choose another file.');
         expect(record.events).toEqual([{ event: 'pieces-capture-incomplete', atMs: 1200 }]);
+    });
+
+    it('records how long each step took before the recording started', () => {
+        beginMicrophoneRecord({ stream: streamWith(builtInTrack), requested: 'preferred', browserGrantMs: 812.4 });
+        noteMicrophoneTimings({ signInCheckMs: 40.2, microphoneMs: 900.6, captureSetupMs: 120, totalMs: 1070.9 });
+        eventBus.emit(APP_EVENTS.UI_TRANSCRIPTION_READY, { text: '' });
+
+        expect(readMicrophoneDiagnostics()[0].timings).toEqual({
+            browserGrantMs: 812,
+            signInCheckMs: 40,
+            microphoneMs: 901,
+            captureSetupMs: 120,
+            totalMs: 1071
+        });
     });
 
     it('keeps only the last records', () => {

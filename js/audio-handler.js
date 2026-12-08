@@ -22,7 +22,7 @@ import { RecordingStateMachine } from './recording-state-machine.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
-import { noteMicrophoneEvent } from './microphone-diagnostics.js';
+import { noteMicrophoneEvent, noteMicrophoneTimings } from './microphone-diagnostics.js';
 
 const ACTIVE_AUDIO_SAFETY_STATES = new Set([
     RECORDING_STATES.INITIALIZING,
@@ -213,6 +213,7 @@ export class AudioHandler {
      * @fires APP_EVENTS.RECORDING_ERROR
      */
     async startRecordingFlow() {
+        const clickedAt = performance.now();
         try {
             if (this.#sourceCoordinator?.getAudioSafetyState?.() === AUDIO_SAFETY_STATES.SELECTED) {
                 eventBus.emit(APP_EVENTS.UI_STATUS_UPDATE, {
@@ -266,12 +267,14 @@ export class AudioHandler {
             // Validate configuration before starting
             const validatedConfig = this.apiClient.validateConfig();
 
+            const signInCheckStartedAt = performance.now();
             if (!await this._establishAuthenticationReadiness(validatedConfig.model)) {
                 await this.stateMachine.transitionTo(RECORDING_STATES.IDLE);
                 return;
             }
-            
+
             // Request microphone access through PermissionManager
+            const microphoneRequestedAt = performance.now();
             const stream = await this.permissionManager.requestMicrophoneAccess();
             if (!stream) {
                 // Permission manager already handled the error display
@@ -279,6 +282,7 @@ export class AudioHandler {
                 return;
             }
 
+            const microphoneReadyAt = performance.now();
             this.pieceCapture = await this._startPieceCapture(stream, validatedConfig.model);
 
             // Keep the FSM in INITIALIZING until MediaRecorder.start() succeeds.
@@ -286,6 +290,13 @@ export class AudioHandler {
 
             // Commit the recording only after the recorder has started.
             await this.stateMachine.transitionTo(RECORDING_STATES.RECORDING);
+            // How long each step between the click and the recording took.
+            noteMicrophoneTimings({
+                signInCheckMs: microphoneRequestedAt - signInCheckStartedAt,
+                microphoneMs: microphoneReadyAt - microphoneRequestedAt,
+                captureSetupMs: performance.now() - microphoneReadyAt,
+                totalMs: performance.now() - clickedAt
+            });
             this.startVisualization(session);
             this.recordingStartTime = Date.now();
             this.startTimer();
