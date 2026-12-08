@@ -807,6 +807,16 @@ export const RECORDING_PIECE_SAMPLE_RATE = 16000;
 export const RECORDING_PIECE_SHORTFALL_TOLERANCE_MS = 500;
 
 /**
+ * How long a recording waits for the browser to start its audio engine for the
+ * uncompressed capture. Chrome on Windows can leave that start unanswered while
+ * an audio device is being plugged in or unplugged; past this wait the
+ * recording goes ahead without pieces and the whole recording is sent.
+ *
+ * @constant {number} RECORDING_PIECE_START_TIMEOUT_MS
+ */
+export const RECORDING_PIECE_START_TIMEOUT_MS = 2_000;
+
+/**
  * Recording Piece tunables: a cut is made every PIECE_MS of recorded audio, and
  * neighbouring pieces share OVERLAP_MS of audio centred on the cut. Not frozen:
  * the deterministic browser build shortens them through its compile-time
