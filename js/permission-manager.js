@@ -3,7 +3,12 @@
  */
 import { MESSAGES, DEFAULT_RESET_STATUS, STORAGE_KEYS, RECORDING_ENVIRONMENTS } from './constants.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
-import { readPreferredInputDevice, resolveInputDevice } from './input-device.js';
+import {
+    readPreferredInputDevice,
+    resolveInputDevice,
+    waitForInputDevicesToSettle,
+    watchInputDeviceChanges
+} from './input-device.js';
 import { beginMicrophoneRecord, noteMicrophoneEvent } from './microphone-diagnostics.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
@@ -17,6 +22,7 @@ export class PermissionManager {
         this.permissionStatusResult = null;
         this.permissionStatusChangeHandler = this.handlePermissionStatusChange.bind(this);
         this.microphoneStream = null;
+        watchInputDeviceChanges();
     }
     
     /**
@@ -149,6 +155,9 @@ export class PermissionManager {
             // Check current permission status
             const currentStatus = await this.getPermissionStatus();
             noteMicrophoneEvent('permission-checked');
+            // Right after a microphone is plugged in or unplugged, the browser can
+            // still list and hand over the old one, so the request waits for it to settle.
+            if (await waitForInputDevicesToSettle()) noteMicrophoneEvent('devices-settled');
             const permLogger = logger.child('PermissionManager');
             permLogger.debug('Current permission status:', currentStatus);
             

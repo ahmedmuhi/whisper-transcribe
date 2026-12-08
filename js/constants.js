@@ -101,6 +101,17 @@ export const THEME_PALETTE_VALUE_ATTRIBUTE = 'data-palette-value';
 export const INPUT_DEVICE_ALIAS_IDS = Object.freeze(['default', 'communications']);
 
 /**
+ * How long a recording waits after a microphone is plugged in or unplugged
+ * before it asks for one. Chrome on Windows keeps listing, and even hands over,
+ * an unplugged microphone for a moment: recordings started 57, 348 and 531 ms
+ * after a change opened the wrong or a silent microphone, and one started
+ * 1,208 ms after a change worked.
+ *
+ * @constant {number} INPUT_DEVICE_SETTLE_MS
+ */
+export const INPUT_DEVICE_SETTLE_MS = 1_500;
+
+/**
  * Recording environment profiles that control browser audio processing.
  * @constant {Object} RECORDING_ENVIRONMENTS
  */

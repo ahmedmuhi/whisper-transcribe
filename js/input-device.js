@@ -8,7 +8,38 @@
  * same microphone a new id on another USB port.
  */
 
-import { STORAGE_KEYS, INPUT_DEVICE_ALIAS_IDS } from './constants.js';
+import { STORAGE_KEYS, INPUT_DEVICE_ALIAS_IDS, INPUT_DEVICE_SETTLE_MS } from './constants.js';
+
+let lastInputDeviceChangeAt = null;
+let watchingInputDeviceChanges = false;
+
+/**
+ * Starts noting when a microphone is plugged in or unplugged. Safe to call
+ * more than once.
+ */
+export function watchInputDeviceChanges() {
+    if (watchingInputDeviceChanges || typeof navigator.mediaDevices?.addEventListener !== 'function') return;
+    watchingInputDeviceChanges = true;
+    navigator.mediaDevices.addEventListener('devicechange', () => { lastInputDeviceChangeAt = Date.now(); });
+}
+
+/**
+ * Waits until INPUT_DEVICE_SETTLE_MS have passed since the last microphone
+ * change, so the browser's device list and the microphone it hands over match
+ * what is really plugged in. Resolves at once when no change is that recent.
+ *
+ * @returns {Promise<boolean>} True when it had to wait
+ */
+export async function waitForInputDevicesToSettle() {
+    let waited = false;
+    while (lastInputDeviceChangeAt !== null) {
+        const remaining = INPUT_DEVICE_SETTLE_MS - (Date.now() - lastInputDeviceChangeAt);
+        if (remaining <= 0) break;
+        waited = true;
+        await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+    return waited;
+}
 
 /**
  * Reads the saved preferred microphone. An alias id saved by an older version
