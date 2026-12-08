@@ -530,9 +530,13 @@ describe('AudioHandler Integration', () => {
         await audioHandler.stopRecordingFlow();
         mediaRecorderEventHandlers.stop.forEach(handler => handler());
 
-        await vi.waitFor(() => expect(diagnostics.readMicrophoneDiagnostics()).toHaveLength(1));
+        await vi.waitFor(() => expect(diagnostics.readMicrophoneDiagnostics()[0]?.outcome).not.toBe('unfinished'));
+        expect(diagnostics.readMicrophoneDiagnostics()).toHaveLength(1);
         const [record] = diagnostics.readMicrophoneDiagnostics();
         expect(record.outcome).toBe('transcribed');
+        expect(record.events.map(({ event }) => event)).toEqual(expect.arrayContaining(
+            ['signed-in', 'permission-checked', 'microphone-requested', 'microphone-granted', 'capture-ready', 'recording']
+        ));
         expect(record.events.map(({ event }) => event)).toContain('sent-whole-recording');
         expect(Object.keys(record.timings)).toEqual(
           expect.arrayContaining(['signInCheckMs', 'microphoneMs', 'captureSetupMs', 'totalMs'])

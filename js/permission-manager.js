@@ -4,7 +4,7 @@
 import { MESSAGES, DEFAULT_RESET_STATUS, STORAGE_KEYS, RECORDING_ENVIRONMENTS } from './constants.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
 import { readPreferredInputDevice, resolveInputDevice } from './input-device.js';
-import { beginMicrophoneRecord } from './microphone-diagnostics.js';
+import { beginMicrophoneRecord, noteMicrophoneEvent } from './microphone-diagnostics.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
 
@@ -148,6 +148,7 @@ export class PermissionManager {
             
             // Check current permission status
             const currentStatus = await this.getPermissionStatus();
+            noteMicrophoneEvent('permission-checked');
             const permLogger = logger.child('PermissionManager');
             permLogger.debug('Current permission status:', currentStatus);
             
@@ -161,6 +162,7 @@ export class PermissionManager {
             const { device, preferredConnected } = preferred
                 ? resolveInputDevice(await PermissionManager.getAvailableDevices(), preferred)
                 : { device: null, preferredConnected: false };
+            if (preferred) noteMicrophoneEvent('devices-listed');
             const audioConstraints = {
                 autoGainControl: isNoisy,
                 noiseSuppression: isNoisy,
@@ -175,6 +177,7 @@ export class PermissionManager {
             let stream;
             let usedBrowserDefaults = false;
             const getUserMediaStartedAt = performance.now();
+            noteMicrophoneEvent('microphone-requested');
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
                     audio: audioConstraints
@@ -186,6 +189,7 @@ export class PermissionManager {
                     constraintError.name === 'ConstraintNotSatisfiedError' ||
                     constraintError.name === 'NotSupportedError') {
                     permLogger.warn('Optimal audio constraints rejected, falling back to defaults');
+                    noteMicrophoneEvent('microphone-requested-with-defaults');
                     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                     usedBrowserDefaults = true;
                 } else {
@@ -194,6 +198,7 @@ export class PermissionManager {
             }
 
             this.microphoneStream = stream;
+            noteMicrophoneEvent('microphone-granted');
             beginMicrophoneRecord({
                 stream,
                 requested: preferredConnected ? 'preferred' : 'system-default',
