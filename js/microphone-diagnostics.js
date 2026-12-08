@@ -82,9 +82,12 @@ function summarizeLevels(levels) {
  */
 function save(record) {
     const records = readRecords();
-    const last = records[records.length - 1];
-    if (last && last.startedAt === record.startedAt && last.outcome === 'unfinished') records.pop();
-    writeRecords([...records, record]);
+    // Another tab may have added records since, so the copy is not always last.
+    const index = records.findIndex(({ startedAt, outcome }) =>
+        startedAt === record.startedAt && outcome === 'unfinished');
+    if (index === -1) records.push(record);
+    else records[index] = record;
+    writeRecords(records);
 }
 
 function saveOpen() {

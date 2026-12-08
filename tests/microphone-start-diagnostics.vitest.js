@@ -5,7 +5,7 @@
 
 import { vi } from 'vitest';
 import { APP_EVENTS, eventBus } from '../js/event-bus.js';
-import { RECORDING_STATES } from '../js/constants.js';
+import { RECORDING_STATES, STORAGE_KEYS } from '../js/constants.js';
 import {
     beginMicrophoneRecord,
     formatMicrophoneDiagnostics,
@@ -111,5 +111,20 @@ describe('microphone start diagnostics', () => {
         const records = readMicrophoneDiagnostics();
         expect(records.map(({ outcome }) => outcome)).toEqual(['unfinished', 'unfinished']);
         expect(events(records[0])).toEqual(['microphone-requested']);
+    });
+
+    it('replaces its own unfinished copy when another tab saved a record after it', () => {
+        startMicrophoneAttempt();
+        noteMicrophoneEvent('microphone-requested');
+        const otherTab = { startedAt: '2026-12-08T05:00:00.500Z', outcome: 'unfinished', events: [] };
+        localStorage.setItem(STORAGE_KEYS.MICROPHONE_DIAGNOSTICS, JSON.stringify([...readMicrophoneDiagnostics(), otherTab]));
+        noteMicrophoneEvent('microphone-granted');
+        eventBus.emit(APP_EVENTS.UI_TRANSCRIPTION_READY, { text: 'fixture' });
+
+        const records = readMicrophoneDiagnostics();
+        expect(records).toHaveLength(2);
+        expect(records[0].outcome).toBe('transcribed');
+        expect(events(records[0])).toEqual(['microphone-requested', 'microphone-granted']);
+        expect(records[1]).toEqual(otherTab);
     });
 });
