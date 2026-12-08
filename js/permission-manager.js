@@ -3,6 +3,7 @@
  */
 import { MESSAGES, DEFAULT_RESET_STATUS, STORAGE_KEYS, RECORDING_ENVIRONMENTS } from './constants.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
+import { readPreferredInputDevice, resolveInputDevice } from './input-device.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
 
@@ -30,7 +31,7 @@ export class PermissionManager {
      * Enumerate available audio input devices.
      * Labels are only available after mic permission has been granted.
      * @static
-     * @returns {Promise<Array<{deviceId: string, label: string}>>}
+     * @returns {Promise<Array<{deviceId: string, label: string, groupId: string}>>}
      */
     static async getAvailableDevices() {
         try {
@@ -40,7 +41,8 @@ export class PermissionManager {
                 .filter(d => d.kind === 'audioinput')
                 .map((d, i) => ({
                     deviceId: d.deviceId,
-                    label: d.label || `Microphone ${i + 1}`
+                    label: d.label || `Microphone ${i + 1}`,
+                    groupId: d.groupId || ''
                 }));
         } catch {
             return [];
@@ -152,15 +154,20 @@ export class PermissionManager {
             const environment = localStorage.getItem(STORAGE_KEYS.RECORDING_ENVIRONMENT)
                 || RECORDING_ENVIRONMENTS.QUIET;
             const isNoisy = environment === RECORDING_ENVIRONMENTS.NOISY;
-            const selectedDeviceId = localStorage.getItem(STORAGE_KEYS.INPUT_DEVICE);
+            // The preferred microphone when it is connected; otherwise no deviceId,
+            // so the browser records from the system default input.
+            const preferred = readPreferredInputDevice();
+            const { device, preferredConnected } = preferred
+                ? resolveInputDevice(await PermissionManager.getAvailableDevices(), preferred)
+                : { device: null, preferredConnected: false };
             const audioConstraints = {
                 autoGainControl: isNoisy,
                 noiseSuppression: isNoisy,
                 echoCancellation: false,
                 sampleRate: 44100
             };
-            if (selectedDeviceId) {
-                audioConstraints.deviceId = { exact: selectedDeviceId };
+            if (preferredConnected) {
+                audioConstraints.deviceId = { exact: device.deviceId };
             }
             permLogger.debug('Requesting audio constraints:', audioConstraints);
 

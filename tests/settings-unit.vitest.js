@@ -44,6 +44,7 @@ function installSettingsDom() {
                 </select>
             </div>
             <select id="${ID.INPUT_DEVICE}"><option value="">System default</option></select>
+            <span id="${ID.INPUT_DEVICE_PREFERRED_MARK}" hidden>✓</span>
             <input type="checkbox" id="${ID.NOISE_TOGGLE}" role="switch">
             <div id="${ID.PALETTE_GRID}" role="radiogroup">
                 <button type="button" role="radio" aria-checked="true" tabindex="0" data-palette-value="coastal"></button>
@@ -598,5 +599,105 @@ describe('Settings input device list', () => {
             ['built-in-id', 'Fixture Built-in Microphone']
         ]);
         settings.destroy();
+    });
+
+    describe('preferred microphone', () => {
+        const builtIn = { kind: 'audioinput', deviceId: 'built-in-id', label: 'Fixture Built-in Microphone', groupId: 'g-built-in' };
+        const usb = { kind: 'audioinput', deviceId: 'usb-id', label: 'Fixture USB Mic', groupId: 'g-usb' };
+        const defaultAlias = { kind: 'audioinput', deviceId: 'default', label: 'Default - Fixture Built-in Microphone', groupId: 'g-built-in' };
+        const mark = () => document.getElementById(ID.INPUT_DEVICE_PREFERRED_MARK);
+        const select = () => document.getElementById(ID.INPUT_DEVICE);
+
+        beforeEach(() => localStorage.clear());
+
+        it('selects the preferred microphone and shows the check while it is connected', async () => {
+            localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'usb-id');
+            mockDevices([defaultAlias, builtIn, usb]);
+            const settings = new Settings();
+
+            await settings.populateDeviceList();
+
+            expect(select().value).toBe('usb-id');
+            expect(mark().hidden).toBe(false);
+            settings.destroy();
+        });
+
+        it('selects the system default microphone and hides the check while the preferred one is unplugged', async () => {
+            localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'usb-id');
+            mockDevices([defaultAlias, builtIn]);
+            const settings = new Settings();
+
+            await settings.populateDeviceList();
+
+            expect(optionsOf(select())).toEqual([
+                ['', 'System default'],
+                ['built-in-id', 'Fixture Built-in Microphone']
+            ]);
+            expect(select().value).toBe('built-in-id');
+            expect(mark().hidden).toBe(true);
+            // Showing the fallback does not replace the preference.
+            expect(localStorage.getItem(STORAGE_KEYS.INPUT_DEVICE)).toBe('usb-id');
+            settings.destroy();
+        });
+
+        it('shows System default without a check when there is no preference', async () => {
+            mockDevices([defaultAlias, builtIn, usb]);
+            const settings = new Settings();
+
+            await settings.populateDeviceList();
+
+            expect(select().value).toBe('');
+            expect(mark().hidden).toBe(true);
+            settings.destroy();
+        });
+
+        it('replaces an old Communications choice with System default', async () => {
+            localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'communications');
+            mockDevices([defaultAlias, builtIn, usb]);
+            const settings = new Settings();
+
+            await settings.populateDeviceList();
+
+            expect(select().value).toBe('');
+            expect(localStorage.getItem(STORAGE_KEYS.INPUT_DEVICE)).toBeNull();
+            settings.destroy();
+        });
+
+        it('saves the picked microphone with its label and shows the check', async () => {
+            mockDevices([defaultAlias, builtIn, usb]);
+            const settings = new Settings();
+            await settings.populateDeviceList();
+
+            select().value = 'usb-id';
+            select().dispatchEvent(new Event('change'));
+
+            expect(localStorage.getItem(STORAGE_KEYS.INPUT_DEVICE)).toBe('usb-id');
+            expect(localStorage.getItem(STORAGE_KEYS.INPUT_DEVICE_LABEL)).toBe('Fixture USB Mic');
+            expect(mark().hidden).toBe(false);
+            settings.destroy();
+        });
+
+        it('redraws the list when a microphone is plugged in, and stops listening once destroyed', async () => {
+            localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'usb-id');
+            const listeners = new Set();
+            navigator.mediaDevices.addEventListener = vi.fn((type, listener) => {
+                if (type === 'devicechange') listeners.add(listener);
+            });
+            navigator.mediaDevices.removeEventListener = vi.fn((type, listener) => listeners.delete(listener));
+            mockDevices([defaultAlias, builtIn]);
+            const settings = new Settings();
+            await settings.populateDeviceList();
+            expect(select().value).toBe('built-in-id');
+
+            mockDevices([defaultAlias, builtIn, usb]);
+            listeners.forEach((listener) => listener());
+            await vi.waitFor(() => expect(select().value).toBe('usb-id'));
+            expect(mark().hidden).toBe(false);
+
+            settings.destroy();
+            expect(listeners.size).toBe(0);
+            delete navigator.mediaDevices.addEventListener;
+            delete navigator.mediaDevices.removeEventListener;
+        });
     });
 });

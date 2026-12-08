@@ -524,6 +524,64 @@ describe('PermissionManager', () => {
             });
         });
 
+        describe('preferred microphone', () => {
+            const devices = [
+                { kind: 'audioinput', deviceId: 'default', label: 'Default - Fixture Built-in Microphone', groupId: 'g-built-in' },
+                { kind: 'audioinput', deviceId: 'built-in-id', label: 'Fixture Built-in Microphone', groupId: 'g-built-in' }
+            ];
+
+            afterEach(() => {
+                localStorage.removeItem(STORAGE_KEYS.INPUT_DEVICE);
+                localStorage.removeItem(STORAGE_KEYS.INPUT_DEVICE_LABEL);
+            });
+
+            it('records from the preferred microphone while it is connected', async () => {
+                localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'usb-id');
+                mockMediaDevices.enumerateDevices.mockResolvedValueOnce([
+                    ...devices,
+                    { kind: 'audioinput', deviceId: 'usb-id', label: 'Fixture USB Mic', groupId: 'g-usb' }
+                ]);
+                mockGetUserMedia.mockResolvedValueOnce(createMockStream());
+
+                await permissionManager.requestMicrophoneAccess();
+
+                expect(mockGetUserMedia).toHaveBeenCalledTimes(1);
+                expect(mockGetUserMedia.mock.calls[0][0].audio.deviceId).toEqual({ exact: 'usb-id' });
+            });
+
+            it('finds the preferred microphone by its label when it comes back with a new id', async () => {
+                localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'old-usb-id');
+                localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE_LABEL, 'Fixture USB Mic');
+                mockMediaDevices.enumerateDevices.mockResolvedValueOnce([
+                    ...devices,
+                    { kind: 'audioinput', deviceId: 'new-usb-id', label: 'Fixture USB Mic', groupId: 'g-usb' }
+                ]);
+                mockGetUserMedia.mockResolvedValueOnce(createMockStream());
+
+                await permissionManager.requestMicrophoneAccess();
+
+                expect(mockGetUserMedia.mock.calls[0][0].audio.deviceId).toEqual({ exact: 'new-usb-id' });
+            });
+
+            it('records from the system default, with the room constraints, while the preferred microphone is unplugged', async () => {
+                localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'usb-id');
+                mockMediaDevices.enumerateDevices.mockResolvedValueOnce(devices);
+                mockGetUserMedia.mockResolvedValueOnce(createMockStream());
+
+                await permissionManager.requestMicrophoneAccess();
+
+                expect(mockGetUserMedia).toHaveBeenCalledTimes(1);
+                expect(mockGetUserMedia).toHaveBeenCalledWith({
+                    audio: {
+                        autoGainControl: false,
+                        noiseSuppression: false,
+                        echoCancellation: false,
+                        sampleRate: 44100
+                    }
+                });
+            });
+        });
+
         it('should request noisy environment constraints when set', async () => {
             localStorage.setItem(STORAGE_KEYS.RECORDING_ENVIRONMENT, RECORDING_ENVIRONMENTS.NOISY);
             const mockStream = createMockStream();

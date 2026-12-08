@@ -18,6 +18,12 @@ import {
     THEME_PALETTE_VALUE_ATTRIBUTE
 } from './constants.js';
 import { PermissionManager } from './permission-manager.js';
+import {
+    clearPreferredInputDevice,
+    readPreferredInputDevice,
+    resolveInputDevice,
+    savePreferredInputDevice
+} from './input-device.js';
 import { APP_EVENTS, eventBus } from './event-bus.js';
 import { logger } from './logger.js';
 import { listModelAdapters, modelAdapterRegistry } from './model-adapters/index.js';
@@ -141,6 +147,7 @@ export class Settings {
         this.quickTranscribeStyleField = document.getElementById(ID.QUICK_TRANSCRIBE_STYLE_FIELD);
         this.quickTranscribeStyleSelect = document.getElementById(ID.QUICK_TRANSCRIBE_STYLE_SELECT);
         this.inputDeviceSelect = document.getElementById(ID.INPUT_DEVICE);
+        this.inputDevicePreferredMark = document.getElementById(ID.INPUT_DEVICE_PREFERRED_MARK);
         this.themeModeInputs = Array.from(document.querySelectorAll?.(
             'input[name="theme-mode"], input[name="theme-mode-quick"]'
         ) || []);
@@ -193,6 +200,10 @@ export class Settings {
             APP_EVENTS.PERMISSION_GRANTED,
             () => void this.populateDeviceList()
         );
+        // Plugging or unplugging a microphone redraws the list, so the preferred
+        // microphone appears or disappears without reopening Settings.
+        this._deviceChangeHandler = () => void this.populateDeviceList();
+        navigator.mediaDevices?.addEventListener?.('devicechange', this._deviceChangeHandler);
         this.checkInitialSettings();
     }
 
@@ -503,9 +514,16 @@ export class Settings {
         });
 
         this.inputDeviceSelect?.addEventListener('change', () => {
+            // Only the User's own pick changes the preferred microphone; the list
+            // showing the system default while the preferred one is unplugged does not.
             const deviceId = this.inputDeviceSelect.value;
-            if (deviceId) localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, deviceId);
-            else localStorage.removeItem(STORAGE_KEYS.INPUT_DEVICE);
+            if (deviceId) {
+                const label = this.inputDeviceSelect.selectedOptions?.[0]?.textContent || '';
+                savePreferredInputDevice({ deviceId, label });
+            } else {
+                clearPreferredInputDevice();
+            }
+            this._renderPreferredMark(Boolean(deviceId));
             eventBus.emit(APP_EVENTS.DEVICE_CHANGED, { deviceId });
         });
 
@@ -585,10 +603,16 @@ export class Settings {
         this.renderUriBadges();
     }
 
+    /**
+     * Lists the connected microphones and selects the one the next recording
+     * uses: the preferred microphone, marked with a check, while it is
+     * connected; the system default microphone while it is unplugged; and
+     * "System default" when the User has no preference.
+     */
     async populateDeviceList() {
         if (!this.inputDeviceSelect) return;
         const devices = await PermissionManager.getAvailableDevices();
-        const savedDevice = localStorage.getItem(STORAGE_KEYS.INPUT_DEVICE) || '';
+        const preferred = readPreferredInputDevice();
         const defaultOption = this.inputDeviceSelect.querySelector?.('option[value=""]');
 
         this.inputDeviceSelect.innerHTML = '';
@@ -609,7 +633,15 @@ export class Settings {
                 option.textContent = device.label || 'Microphone';
                 this.inputDeviceSelect.appendChild(option);
             });
-        this.inputDeviceSelect.value = savedDevice;
+
+        const { device, preferredConnected } = resolveInputDevice(devices, preferred);
+        this.inputDeviceSelect.value = preferred && device ? device.deviceId : '';
+        this._renderPreferredMark(preferredConnected);
+    }
+
+    /** Shows the green check beside the list while the preferred microphone is in use. */
+    _renderPreferredMark(visible) {
+        if (this.inputDevicePreferredMark) this.inputDevicePreferredMark.hidden = !visible;
     }
 
     /**
@@ -754,5 +786,6 @@ export class Settings {
         window.removeEventListener('storage', this._storageHandler);
         this._offPermissionGranted?.();
         this._offPermissionGranted = null;
+        navigator.mediaDevices?.removeEventListener?.('devicechange', this._deviceChangeHandler);
     }
 }
