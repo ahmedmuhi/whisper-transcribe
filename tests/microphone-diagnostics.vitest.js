@@ -118,6 +118,39 @@ describe('microphone diagnostics', () => {
         });
     });
 
+    it('removes any address from the error text before keeping it', () => {
+        beginMicrophoneRecord({ stream: streamWith(builtInTrack), requested: 'preferred' });
+        eventBus.emit(APP_EVENTS.RECORDING_STATE_CHANGED, {
+            newState: RECORDING_STATES.ERROR,
+            oldState: RECORDING_STATES.PROCESSING,
+            error: 'Request to https://fixture.invalid/speech?x=1 failed'
+        });
+
+        expect(readMicrophoneDiagnostics()[0].error).toBe('Request to [address removed] failed');
+    });
+
+    it('keeps the error of a recorder failure that passes through a cancel on its way to ERROR', () => {
+        beginMicrophoneRecord({ stream: streamWith(builtInTrack), requested: 'preferred' });
+        noteMicrophoneEvent('recorder-error');
+        eventBus.emit(APP_EVENTS.RECORDING_STATE_CHANGED, { newState: RECORDING_STATES.IDLE, oldState: RECORDING_STATES.CANCELLING });
+        eventBus.emit(APP_EVENTS.RECORDING_STATE_CHANGED, {
+            newState: RECORDING_STATES.ERROR,
+            oldState: RECORDING_STATES.IDLE,
+            error: 'MediaRecorder error'
+        });
+
+        const records = readMicrophoneDiagnostics();
+        expect(records).toHaveLength(1);
+        expect(records[0]).toMatchObject({ outcome: 'error', error: 'MediaRecorder error' });
+    });
+
+    it('records an ordinary cancel as cancelled', () => {
+        beginMicrophoneRecord({ stream: streamWith(builtInTrack), requested: 'preferred' });
+        eventBus.emit(APP_EVENTS.RECORDING_STATE_CHANGED, { newState: RECORDING_STATES.IDLE, oldState: RECORDING_STATES.CANCELLING });
+
+        expect(readMicrophoneDiagnostics()[0].outcome).toBe('cancelled');
+    });
+
     it('keeps only the last records', () => {
         for (let i = 0; i < MICROPHONE_DIAGNOSTICS_LIMIT + 5; i++) {
             beginMicrophoneRecord({ stream: streamWith(builtInTrack), requested: 'preferred', requestedLabel: `mic ${i}` });

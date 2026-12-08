@@ -25,6 +25,17 @@ const SILENT_LEVEL = 0.02;
 /** Error text is cut to this length before it is kept. */
 const MAX_ERROR_TEXT = 200;
 
+/** Any address in error text, which a server message could carry. */
+const URL_PATTERN = /\b(?:https?|wss?):\/\/\S+/gi;
+
+/**
+ * Keeps error text safe to store and copy: every address, such as a Target
+ * URI echoed back by a server, is replaced before the text is cut.
+ */
+function safeErrorText(text) {
+    return String(text).replace(URL_PATTERN, '[address removed]').slice(0, MAX_ERROR_TEXT);
+}
+
 let lastDeviceChangeAt = null;
 let current = null;
 let listening = false;
@@ -60,7 +71,7 @@ function finish(outcome, detail = {}) {
     current = null;
     record.endedAt = new Date().toISOString();
     record.outcome = outcome;
-    if (detail.error) record.error = String(detail.error).slice(0, MAX_ERROR_TEXT);
+    if (detail.error) record.error = safeErrorText(detail.error);
     record.level = levels.samples === 0 ? null : {
         samples: levels.samples,
         average: round(levels.sum / levels.samples),
@@ -84,7 +95,8 @@ export function initMicrophoneDiagnostics() {
         eventBus.on(APP_EVENTS.UI_TRANSCRIPTION_READY, () => finish('transcribed')),
         eventBus.on(APP_EVENTS.RECORDING_STATE_CHANGED, ({ newState, oldState, error } = {}) => {
             if (newState === RECORDING_STATES.ERROR) finish('error', { error });
-            else if (newState === RECORDING_STATES.IDLE && oldState === RECORDING_STATES.CANCELLING) finish('cancelled');
+            else if (newState === RECORDING_STATES.IDLE && oldState === RECORDING_STATES.CANCELLING
+                && !current?.events.some(({ event }) => event === 'recorder-error')) finish('cancelled');
         })
     );
 }

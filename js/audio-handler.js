@@ -580,6 +580,9 @@ export class AudioHandler {
     async recoverFromRecorderError(error, session = this._activeRecordingSession) {
         if (session?.failureHandled) return;
         if (session) session.failureHandled = true;
+        // Recovery can pass through CANCELLING and IDLE on its way to ERROR;
+        // the diagnostics record waits for ERROR rather than calling it a cancel.
+        noteMicrophoneEvent('recorder-error');
 
         const currentState = this.stateMachine.getState();
         if (currentState === RECORDING_STATES.RECORDING
@@ -785,7 +788,7 @@ export class AudioHandler {
         const transcript = pieceCapture ? await this._finishRecordingPieces(pieceCapture) : null;
         let result;
         if (transcript === null) {
-            if (pieceCapture) noteMicrophoneEvent('sent-whole-recording');
+            noteMicrophoneEvent('sent-whole-recording');
             result = await this.pieceSender.sendWholeRecording(() => this.sendToAzureAPI(audioBlob));
         } else {
             this._deliverTranscript(transcript);

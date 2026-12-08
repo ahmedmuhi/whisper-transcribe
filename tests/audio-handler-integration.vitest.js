@@ -518,6 +518,30 @@ describe('AudioHandler Integration', () => {
       expect(audioHandler.audioChunks).toHaveLength(0);
     });
 
+    it('notes in the diagnostics that the whole recording was sent', async () => {
+      const diagnostics = await import('../js/microphone-diagnostics.js');
+      diagnostics.stopMicrophoneDiagnostics();
+      localStorage.clear();
+      diagnostics.initMicrophoneDiagnostics();
+      try {
+        await audioHandler.startRecordingFlow();
+        mockMediaRecorder.state = 'recording';
+        mediaRecorderEventHandlers.dataavailable.forEach(handler => handler({ data: createAudioChunk(1024) }));
+        await audioHandler.stopRecordingFlow();
+        mediaRecorderEventHandlers.stop.forEach(handler => handler());
+
+        await vi.waitFor(() => expect(diagnostics.readMicrophoneDiagnostics()).toHaveLength(1));
+        const [record] = diagnostics.readMicrophoneDiagnostics();
+        expect(record.outcome).toBe('transcribed');
+        expect(record.events.map(({ event }) => event)).toContain('sent-whole-recording');
+        expect(Object.keys(record.timings)).toEqual(
+          expect.arrayContaining(['signInCheckMs', 'microphoneMs', 'captureSetupMs', 'totalMs'])
+        );
+      } finally {
+        diagnostics.stopMicrophoneDiagnostics();
+      }
+    });
+
     describe('unplugging the microphone mid-recording', () => {
       let endedListeners;
 
