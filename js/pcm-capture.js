@@ -20,6 +20,7 @@
 import {
     RECORDING_PIECE_SAMPLE_RATE,
     RECORDING_PIECE_SHORTFALL_TOLERANCE_MS,
+    RECORDING_PIECE_START_TIMEOUT_MS,
     RECORDING_PIECE_TUNABLES
 } from './constants.js';
 import { encodeWav } from './wav-encoder.js';
@@ -127,7 +128,8 @@ export function preparePcmCapture() {
         /**
          * Connects the microphone and resumes the prepared context. Resolves
          * false, leaving the recording on the whole-file path, when the capture
-         * is unavailable or the browser does not let the context run.
+         * is unavailable or the browser does not let the context run within
+         * RECORDING_PIECE_START_TIMEOUT_MS.
          */
         async start(stream, pieceListener) {
             if (!await ready) return false;
@@ -141,7 +143,14 @@ export function preparePcmCapture() {
             onPiece = pieceListener;
             source = context.createMediaStreamSource(stream);
             source.connect(node);
-            await context.resume().catch(() => {});
+            // The browser can leave resume() unanswered while an audio device
+            // changes, so the wait is capped and the recording goes ahead without pieces.
+            let timer;
+            await Promise.race([
+                context.resume().catch(() => {}),
+                new Promise((resolve) => { timer = setTimeout(resolve, RECORDING_PIECE_START_TIMEOUT_MS); })
+            ]);
+            clearTimeout(timer);
             if (context.state !== 'running') {
                 disconnect();
                 return false;

@@ -358,6 +358,8 @@ export class AudioHandler {
         } catch (error) {
             logger.child('AudioHandler').warn('Uncompressed capture unavailable.', error?.name);
         }
+        // This recording goes ahead without pieces and sends the whole recording.
+        noteMicrophoneEvent('pieces-unavailable');
         return null;
     }
 

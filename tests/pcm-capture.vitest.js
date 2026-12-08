@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     RECORDING_PIECE_SAMPLE_RATE,
     RECORDING_PIECE_SHORTFALL_TOLERANCE_MS,
+    RECORDING_PIECE_START_TIMEOUT_MS,
     RECORDING_PIECE_TUNABLES
 } from '../js/constants.js';
 import { preparePcmCapture } from '../js/pcm-capture.js';
@@ -213,5 +214,26 @@ describe('uncompressed microphone capture', () => {
         expect(audio.nodes[0].source).toBeNull();
         expect(audio.contexts[0].state).toBe('suspended');
         expect(audio.contexts[0].suspend).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives up on an audio context that never answers, as Chrome can while a device changes', async () => {
+        const capture = preparePcmCapture();
+        await vi.waitFor(() => expect(audio.nodes).toHaveLength(1));
+        audio.contexts[0].resume = vi.fn(() => new Promise(() => {}));
+        vi.useFakeTimers();
+        try {
+            const started = capture.start(STREAM);
+            await vi.advanceTimersByTimeAsync(RECORDING_PIECE_START_TIMEOUT_MS - 1);
+            let settled = false;
+            started.then(() => { settled = true; });
+            await Promise.resolve();
+            expect(settled).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(1);
+            await expect(started).resolves.toBe(false);
+            expect(audio.nodes[0].source).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
