@@ -22,7 +22,7 @@ import { RecordingStateMachine } from './recording-state-machine.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
-import { noteMicrophoneEvent, noteMicrophoneTimings } from './microphone-diagnostics.js';
+import { noteMicrophoneEvent, noteMicrophoneTimings, startMicrophoneAttempt } from './microphone-diagnostics.js';
 
 const ACTIVE_AUDIO_SAFETY_STATES = new Set([
     RECORDING_STATES.INITIALIZING,
@@ -242,6 +242,8 @@ export class AudioHandler {
             // A new recording replaces an Unsent Recording, and with it any Partial Transcript.
             this.pieceSender.discard();
             
+            // The diagnostics record opens here, so a start that hangs is still recorded.
+            startMicrophoneAttempt();
             // Transition to initializing
             await this.stateMachine.transitionTo(RECORDING_STATES.INITIALIZING);
             
@@ -272,6 +274,7 @@ export class AudioHandler {
                 await this.stateMachine.transitionTo(RECORDING_STATES.IDLE);
                 return;
             }
+            noteMicrophoneEvent('signed-in');
 
             // Request microphone access through PermissionManager
             const microphoneRequestedAt = performance.now();
@@ -284,12 +287,14 @@ export class AudioHandler {
 
             const microphoneReadyAt = performance.now();
             this.pieceCapture = await this._startPieceCapture(stream, validatedConfig.model);
+            noteMicrophoneEvent('capture-ready');
 
             // Keep the FSM in INITIALIZING until MediaRecorder.start() succeeds.
             const session = this.startRecording(stream);
 
             // Commit the recording only after the recorder has started.
             await this.stateMachine.transitionTo(RECORDING_STATES.RECORDING);
+            noteMicrophoneEvent('recording');
             // How long each step between the click and the recording took.
             noteMicrophoneTimings({
                 signInCheckMs: microphoneRequestedAt - signInCheckStartedAt,

@@ -5,7 +5,9 @@
  * decoded), so each recording leaves one record: which microphone was asked
  * for and which one the browser opened, how long after a microphone was
  * plugged in or unplugged, the track's state and settings, a summary of the
- * input level, and how the recording ended. The last records stay in this
+ * input level, and how the recording ended. The record opens when Record is
+ * pressed and notes each step of the start, so a start that freezes is kept
+ * as an unfinished record that shows the last step it reached. The last records stay in this
  * browser's localStorage, and the User copies them from Settings to report a
  * failure. A record never holds audio, a transcript, a token, or a Target URI.
  */
@@ -65,6 +67,31 @@ function round(value, digits = 3) {
     return Math.round(value * 10 ** digits) / 10 ** digits;
 }
 
+function summarizeLevels(levels) {
+    return levels.samples === 0 ? null : {
+        samples: levels.samples,
+        average: round(levels.sum / levels.samples),
+        pinnedShare: round(levels.pinned / levels.samples),
+        silentShare: round(levels.silent / levels.samples)
+    };
+}
+
+/**
+ * Writes the open record, or replaces its earlier copy, so a start that never
+ * finishes, or a page that is reloaded while stuck, still leaves its record.
+ */
+function save(record) {
+    const records = readRecords();
+    const last = records[records.length - 1];
+    if (last && last.startedAt === record.startedAt && last.outcome === 'unfinished') records.pop();
+    writeRecords([...records, record]);
+}
+
+function saveOpen() {
+    const { levels, ...record } = current;
+    save({ ...record, outcome: 'unfinished', level: summarizeLevels(levels) });
+}
+
 function finish(outcome, detail = {}) {
     if (!current) return;
     const { levels, ...record } = current;
@@ -72,13 +99,18 @@ function finish(outcome, detail = {}) {
     record.endedAt = new Date().toISOString();
     record.outcome = outcome;
     if (detail.error) record.error = safeErrorText(detail.error);
-    record.level = levels.samples === 0 ? null : {
-        samples: levels.samples,
-        average: round(levels.sum / levels.samples),
-        pinnedShare: round(levels.pinned / levels.samples),
-        silentShare: round(levels.silent / levels.samples)
+    record.level = summarizeLevels(levels);
+    save(record);
+}
+
+function openRecord() {
+    current = {
+        startedAt: new Date().toISOString(),
+        msSinceDeviceChange: lastDeviceChangeAt === null ? null : Date.now() - lastDeviceChangeAt,
+        timings: {},
+        events: [],
+        levels: { samples: 0, sum: 0, pinned: 0, silent: 0 }
     };
-    writeRecords([...readRecords(), record]);
 }
 
 /**
@@ -95,6 +127,9 @@ export function initMicrophoneDiagnostics() {
         eventBus.on(APP_EVENTS.UI_TRANSCRIPTION_READY, () => finish('transcribed')),
         eventBus.on(APP_EVENTS.RECORDING_STATE_CHANGED, ({ newState, oldState, error } = {}) => {
             if (newState === RECORDING_STATES.ERROR) finish('error', { error });
+            else if (newState === RECORDING_STATES.IDLE && oldState === RECORDING_STATES.INITIALIZING) {
+                finish('not-started');
+            }
             else if (newState === RECORDING_STATES.IDLE && oldState === RECORDING_STATES.CANCELLING
                 && !current?.events.some(({ event }) => event === 'recorder-error')) finish('cancelled');
         })
@@ -110,7 +145,19 @@ export function stopMicrophoneDiagnostics() {
 }
 
 /**
- * Opens a record for a recording once the browser has handed over its stream.
+ * Opens a record the moment Record is pressed, before any step that could
+ * hang. Each step then notes itself as it finishes, so a start that freezes
+ * shows the last step it reached. An earlier record still open is closed as
+ * superseded.
+ */
+export function startMicrophoneAttempt() {
+    if (current) finish('superseded');
+    openRecord();
+    saveOpen();
+}
+
+/**
+ * Adds what the browser opened once it has handed over its stream.
  *
  * @param {Object} details
  * @param {MediaStream} details.stream - The stream the browser opened
@@ -122,17 +169,14 @@ export function stopMicrophoneDiagnostics() {
 export function beginMicrophoneRecord({
     stream, requested, requestedLabel = '', usedBrowserDefaults = false, browserGrantMs = null
 }) {
-    if (current) finish('superseded');
+    if (!current) openRecord();
     const track = stream?.getAudioTracks?.()?.[0];
     const settings = track?.getSettings?.() || {};
-    current = {
-        startedAt: new Date().toISOString(),
-        msSinceDeviceChange: lastDeviceChangeAt === null ? null : Date.now() - lastDeviceChangeAt,
+    Object.assign(current, {
         requested,
         requestedLabel,
         openedLabel: track?.label || '',
         usedBrowserDefaults,
-        timings: { browserGrantMs: browserGrantMs === null ? null : Math.round(browserGrantMs) },
         track: {
             readyState: track?.readyState ?? null,
             muted: track?.muted ?? null,
@@ -141,10 +185,10 @@ export function beginMicrophoneRecord({
             autoGainControl: settings.autoGainControl ?? null,
             noiseSuppression: settings.noiseSuppression ?? null,
             echoCancellation: settings.echoCancellation ?? null
-        },
-        events: [],
-        levels: { samples: 0, sum: 0, pinned: 0, silent: 0 }
-    };
+        }
+    });
+    current.timings.browserGrantMs = browserGrantMs === null ? null : Math.round(browserGrantMs);
+    saveOpen();
 }
 
 /**
@@ -172,15 +216,18 @@ export function noteMicrophoneTimings(timings) {
     for (const [name, ms] of Object.entries(timings)) {
         if (Number.isFinite(ms)) current.timings[name] = Math.round(ms);
     }
+    saveOpen();
 }
 
 /**
- * Notes something that happened during the recording, with its time from the start.
- * @param {string} event - A short fixed name, such as 'track-ended'
+ * Notes a step of the start, or something that happened during the
+ * recording, with its time from pressing Record.
+ * @param {string} event - A short fixed name, such as 'microphone-granted' or 'track-ended'
  */
 export function noteMicrophoneEvent(event) {
     if (!current) return;
     current.events.push({ event, atMs: Date.now() - Date.parse(current.startedAt) });
+    saveOpen();
 }
 
 /** @returns {Array<Object>} The kept records, oldest first. */
