@@ -168,8 +168,14 @@ export class PermissionManager {
             // The preferred microphone when it is connected; otherwise no deviceId,
             // so the browser records from the system default input.
             const preferred = readPreferredInputDevice();
+            let devices = preferred ? await PermissionManager.getAvailableDevices() : [];
+            // A change while the list was read makes the list stale, so read it again once settled.
+            while (preferred && await waitForInputDevicesToSettle()) {
+                noteMicrophoneEvent('devices-settled');
+                devices = await PermissionManager.getAvailableDevices();
+            }
             const { device, preferredConnected } = preferred
-                ? resolveInputDevice(await PermissionManager.getAvailableDevices(), preferred)
+                ? resolveInputDevice(devices, preferred)
                 : { device: null, preferredConnected: false };
             if (preferred) noteMicrophoneEvent('devices-listed');
             const audioConstraints = {
