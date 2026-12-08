@@ -580,6 +580,39 @@ describe('PermissionManager', () => {
                     }
                 });
             });
+
+            it('reads the microphone list again when a microphone is unplugged while the list is read', async () => {
+                // A fixed past clock, so the change recorded here has long settled for later tests.
+                vi.useFakeTimers();
+                vi.setSystemTime(new Date('2020-01-01T00:00:00Z'));
+                const changeListeners = [];
+                mockMediaDevices.addEventListener = vi.fn((type, listener) => {
+                    if (type === 'devicechange') changeListeners.push(listener);
+                });
+                try {
+                    const watchingManager = new PermissionManager();
+                    localStorage.setItem(STORAGE_KEYS.INPUT_DEVICE, 'usb-id');
+                    const withUsb = [...devices, { kind: 'audioinput', deviceId: 'usb-id', label: 'Fixture USB Mic', groupId: 'g-usb' }];
+                    mockMediaDevices.enumerateDevices
+                        .mockImplementationOnce(async () => {
+                            // The USB microphone is unplugged while the stale list is returned.
+                            changeListeners.forEach((listener) => listener());
+                            return withUsb;
+                        })
+                        .mockResolvedValueOnce(devices);
+                    mockGetUserMedia.mockResolvedValueOnce(createMockStream());
+
+                    const request = watchingManager.requestMicrophoneAccess();
+                    await vi.advanceTimersByTimeAsync(1_500);
+                    await request;
+
+                    expect(mockMediaDevices.enumerateDevices).toHaveBeenCalledTimes(2);
+                    expect(mockGetUserMedia.mock.calls[0][0].audio.deviceId).toBeUndefined();
+                } finally {
+                    delete mockMediaDevices.addEventListener;
+                    vi.useRealTimers();
+                }
+            });
         });
 
         it('should request noisy environment constraints when set', async () => {
