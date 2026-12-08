@@ -83,7 +83,7 @@ describe('Settings modal sidebar', () => {
     });
 
     it.each([
-        ['microphone', 'Microphone', ['device', 'noise']],
+        ['microphone', 'Microphone', ['device', 'noise', 'microphoneDiagnostics']],
         ['appearance', 'Appearance', ['palette', 'theme']],
         ['connection', 'Connection', ['whisperUri', 'maiUri', 'gptTranscribeUri']]
     ])('shows only %s rows when that category is selected', (category, heading, rows) => {

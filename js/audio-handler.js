@@ -22,6 +22,7 @@ import { RecordingStateMachine } from './recording-state-machine.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
+import { noteMicrophoneEvent, noteMicrophoneTimings } from './microphone-diagnostics.js';
 
 const ACTIVE_AUDIO_SAFETY_STATES = new Set([
     RECORDING_STATES.INITIALIZING,
@@ -212,6 +213,7 @@ export class AudioHandler {
      * @fires APP_EVENTS.RECORDING_ERROR
      */
     async startRecordingFlow() {
+        const clickedAt = performance.now();
         try {
             if (this.#sourceCoordinator?.getAudioSafetyState?.() === AUDIO_SAFETY_STATES.SELECTED) {
                 eventBus.emit(APP_EVENTS.UI_STATUS_UPDATE, {
@@ -265,12 +267,14 @@ export class AudioHandler {
             // Validate configuration before starting
             const validatedConfig = this.apiClient.validateConfig();
 
+            const signInCheckStartedAt = performance.now();
             if (!await this._establishAuthenticationReadiness(validatedConfig.model)) {
                 await this.stateMachine.transitionTo(RECORDING_STATES.IDLE);
                 return;
             }
-            
+
             // Request microphone access through PermissionManager
+            const microphoneRequestedAt = performance.now();
             const stream = await this.permissionManager.requestMicrophoneAccess();
             if (!stream) {
                 // Permission manager already handled the error display
@@ -278,6 +282,7 @@ export class AudioHandler {
                 return;
             }
 
+            const microphoneReadyAt = performance.now();
             this.pieceCapture = await this._startPieceCapture(stream, validatedConfig.model);
 
             // Keep the FSM in INITIALIZING until MediaRecorder.start() succeeds.
@@ -285,6 +290,13 @@ export class AudioHandler {
 
             // Commit the recording only after the recorder has started.
             await this.stateMachine.transitionTo(RECORDING_STATES.RECORDING);
+            // How long each step between the click and the recording took.
+            noteMicrophoneTimings({
+                signInCheckMs: microphoneRequestedAt - signInCheckStartedAt,
+                microphoneMs: microphoneReadyAt - microphoneRequestedAt,
+                captureSetupMs: performance.now() - microphoneReadyAt,
+                totalMs: performance.now() - clickedAt
+            });
             this.startVisualization(session);
             this.recordingStartTime = Date.now();
             this.startTimer();
@@ -431,7 +443,12 @@ export class AudioHandler {
         // Unplugging the microphone ends its track. The recording then stops as if
         // the User had pressed Stop, and what was captured is transcribed.
         stream.getAudioTracks?.().forEach(track => {
-            track.addEventListener?.('ended', () => void this.handleMicrophoneEnded(session));
+            track.addEventListener?.('ended', () => {
+                noteMicrophoneEvent('track-ended');
+                void this.handleMicrophoneEnded(session);
+            });
+            track.addEventListener?.('mute', () => noteMicrophoneEvent('track-muted'));
+            track.addEventListener?.('unmute', () => noteMicrophoneEvent('track-unmuted'));
         });
 
         recorder.start(250);
@@ -563,6 +580,9 @@ export class AudioHandler {
     async recoverFromRecorderError(error, session = this._activeRecordingSession) {
         if (session?.failureHandled) return;
         if (session) session.failureHandled = true;
+        // Recovery can pass through CANCELLING and IDLE on its way to ERROR;
+        // the diagnostics record waits for ERROR rather than calling it a cancel.
+        noteMicrophoneEvent('recorder-error');
 
         const currentState = this.stateMachine.getState();
         if (currentState === RECORDING_STATES.RECORDING
@@ -768,6 +788,7 @@ export class AudioHandler {
         const transcript = pieceCapture ? await this._finishRecordingPieces(pieceCapture) : null;
         let result;
         if (transcript === null) {
+            noteMicrophoneEvent('sent-whole-recording');
             result = await this.pieceSender.sendWholeRecording(() => this.sendToAzureAPI(audioBlob));
         } else {
             this._deliverTranscript(transcript);
@@ -845,6 +866,7 @@ export class AudioHandler {
             finalPiece = await pieceCapture.finish();
         } catch (error) {
             logger.child('AudioHandler').warn('Uncompressed capture incomplete; sending the whole recording.', error?.name);
+            noteMicrophoneEvent('pieces-capture-incomplete');
             return null;
         } finally {
             pieceCapture.release();

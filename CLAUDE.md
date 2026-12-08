@@ -129,9 +129,12 @@ Adding a model follows the adapter-addition checklist in
 
 Browser-local
 persistence is limited to non-secret model, manual HTTPS Target URI,
-microphone, transcription style, theme, transcript data, and the new-model
-notice acknowledgement. `Settings` owns
-the preferences; `TranscriptStore` owns transcript content. `STORAGE_KEYS` owns
+microphone, transcription style, theme, transcript data, the new-model
+notice acknowledgement, and the microphone diagnostics records. `Settings` owns
+the preferences; `TranscriptStore` owns transcript content;
+`js/microphone-diagnostics.js` owns the last 20 recordings' microphone records
+(labels, track state and settings, level summary, outcome and error text, never
+audio, transcripts, tokens or Target URIs), which the User copies from Settings. `STORAGE_KEYS` owns
 literal storage names, and each adapter's `storageKeys.uri` maps a model to its
 Target URI. Adapters that call the same Azure resource share one
 `storageKeys.uri` and therefore one Connection row: MAI-Transcribe 2 and

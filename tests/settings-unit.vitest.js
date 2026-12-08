@@ -45,6 +45,7 @@ function installSettingsDom() {
             </div>
             <select id="${ID.INPUT_DEVICE}"><option value="">System default</option></select>
             <span id="${ID.INPUT_DEVICE_PREFERRED_MARK}" hidden>✓</span>
+            <button id="${ID.COPY_MICROPHONE_DIAGNOSTICS}" type="button"><span class="btn-label">Copy</span></button>
             <input type="checkbox" id="${ID.NOISE_TOGGLE}" role="switch">
             <div id="${ID.PALETTE_GRID}" role="radiogroup">
                 <button type="button" role="radio" aria-checked="true" tabindex="0" data-palette-value="coastal"></button>
@@ -699,5 +700,33 @@ describe('Settings input device list', () => {
             delete navigator.mediaDevices.addEventListener;
             delete navigator.mediaDevices.removeEventListener;
         });
+    });
+});
+
+describe('Settings microphone diagnostics', () => {
+    it('copies the records and says so on the button', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        localStorage.setItem(STORAGE_KEYS.MICROPHONE_DIAGNOSTICS, JSON.stringify([{ outcome: 'error' }]));
+        const settings = new Settings();
+
+        await settings.copyMicrophoneDiagnostics();
+
+        expect(JSON.parse(writeText.mock.calls[0][0]).records).toEqual([{ outcome: 'error' }]);
+        expect(document.querySelector(`#${ID.COPY_MICROPHONE_DIAGNOSTICS} .btn-label`).textContent).toBe('Copied ✓');
+        settings.destroy();
+    });
+
+    it('says when the copy failed', async () => {
+        Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+            configurable: true
+        });
+        const settings = new Settings();
+
+        await settings.copyMicrophoneDiagnostics();
+
+        expect(document.querySelector(`#${ID.COPY_MICROPHONE_DIAGNOSTICS} .btn-label`).textContent).toBe('Copy failed');
+        settings.destroy();
     });
 });

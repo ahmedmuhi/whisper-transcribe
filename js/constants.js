@@ -41,6 +41,7 @@ export const STATUS_TYPE_CLASSES = ['status--error', 'status--success'];
  * @property {string} THEME_PALETTE - Key for storing user's preferred colour palette
  * @property {string} INPUT_DEVICE - Key for the preferred microphone's device id
  * @property {string} INPUT_DEVICE_LABEL - Key for the preferred microphone's label, matched when its id changes
+ * @property {string} MICROPHONE_DIAGNOSTICS - Key for the records of the last recordings' microphone use
  * @property {string} ACKNOWLEDGED_NEW_MODELS - Key for the JSON array of new-model ids whose one-time notice the User has seen
  */
 export const STORAGE_KEYS = {
@@ -54,6 +55,7 @@ export const STORAGE_KEYS = {
   RECORDING_ENVIRONMENT: 'recording_environment',
   INPUT_DEVICE:          'input_device',
   INPUT_DEVICE_LABEL:    'input_device_label',
+  MICROPHONE_DIAGNOSTICS: 'microphone_diagnostics',
   TRANSCRIPT_RECORD:     'transcript_record',
   ACKNOWLEDGED_NEW_MODELS: 'acknowledged_new_models'
 };
@@ -415,6 +417,7 @@ export const ID = Object.freeze({
   QUICK_TRANSCRIBE_STYLE_SELECT: 'quick-transcribe-style-select',
   INPUT_DEVICE: 'input-device',
   INPUT_DEVICE_PREFERRED_MARK: 'input-device-preferred',
+  COPY_MICROPHONE_DIAGNOSTICS: 'copy-microphone-diagnostics',
   VISUALIZER: 'visualizer',
   VISUALIZER_CONTAINER: 'visualizer-container',
   SPINNER_CONTAINER: 'spinner-container'
