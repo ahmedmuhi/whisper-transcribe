@@ -1863,6 +1863,19 @@ input[type="checkbox"][role="switch"]:disabled {
     font-size: 0.875rem;
 }
 
+/* The green check beside the Input device list marks the preferred microphone
+   while it is connected; it uses the same success token as the URI badge. */
+.input-device-control {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.input-device-check {
+    color: var(--status-success);
+    font-weight: 700;
+}
+
 /* Target URIs read as data, not prose. */
 .settings-row input[type="url"] {
     background: var(--bg-inset);

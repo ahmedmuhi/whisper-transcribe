@@ -428,6 +428,12 @@ export class AudioHandler {
             await this.recoverFromRecorderError(error, session);
         });
 
+        // Unplugging the microphone ends its track. The recording then stops as if
+        // the User had pressed Stop, and what was captured is transcribed.
+        stream.getAudioTracks?.().forEach(track => {
+            track.addEventListener?.('ended', () => void this.handleMicrophoneEnded(session));
+        });
+
         recorder.start(250);
         return session;
     }
@@ -495,6 +501,10 @@ export class AudioHandler {
             return;
         }
 
+        // A recorder whose microphone was unplugged can stop by itself before
+        // the track's 'ended' handler runs; it takes the normal stop path.
+        if (this._isCapturing()) await this.stopRecordingFlow();
+
         if (this.stateMachine.getState() !== RECORDING_STATES.STOPPING) return;
 
         const recorderMimeType = session.recorder?.mimeType;
@@ -505,6 +515,26 @@ export class AudioHandler {
 
         // Cleanup after audio has been processed so chunks remain intact
         this.cleanup();
+    }
+
+    /**
+     * Stops the recording when its microphone's track ends, which is what the
+     * browser does when the microphone is unplugged.
+     *
+     * @async
+     * @method handleMicrophoneEnded
+     * @param {Object} session - The recording session the track belongs to
+     * @returns {Promise<void>}
+     */
+    async handleMicrophoneEnded(session) {
+        if (session !== this._activeRecordingSession || !this._isCapturing()) return;
+        await this.stopRecordingFlow();
+    }
+
+    /** True while the recorder is recording or paused, before any stop began. */
+    _isCapturing() {
+        const state = this.stateMachine.getState();
+        return state === RECORDING_STATES.RECORDING || state === RECORDING_STATES.PAUSED;
     }
 
     /**

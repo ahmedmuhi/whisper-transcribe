@@ -39,6 +39,8 @@ export const STATUS_TYPE_CLASSES = ['status--error', 'status--success'];
  * @property {string} GPT_TRANSCRIBE_URI - Key for storing the GPT Transcribe Target URI
  * @property {string} THEME_MODE - Key for storing user's preferred theme mode
  * @property {string} THEME_PALETTE - Key for storing user's preferred colour palette
+ * @property {string} INPUT_DEVICE - Key for the preferred microphone's device id
+ * @property {string} INPUT_DEVICE_LABEL - Key for the preferred microphone's label, matched when its id changes
  * @property {string} ACKNOWLEDGED_NEW_MODELS - Key for the JSON array of new-model ids whose one-time notice the User has seen
  */
 export const STORAGE_KEYS = {
@@ -51,6 +53,7 @@ export const STORAGE_KEYS = {
   THEME_PALETTE:        'themePalette',
   RECORDING_ENVIRONMENT: 'recording_environment',
   INPUT_DEVICE:          'input_device',
+  INPUT_DEVICE_LABEL:    'input_device_label',
   TRANSCRIPT_RECORD:     'transcript_record',
   ACKNOWLEDGED_NEW_MODELS: 'acknowledged_new_models'
 };
@@ -411,6 +414,7 @@ export const ID = Object.freeze({
   QUICK_TRANSCRIBE_STYLE_FIELD: 'quick-transcribe-style-field',
   QUICK_TRANSCRIBE_STYLE_SELECT: 'quick-transcribe-style-select',
   INPUT_DEVICE: 'input-device',
+  INPUT_DEVICE_PREFERRED_MARK: 'input-device-preferred',
   VISUALIZER: 'visualizer',
   VISUALIZER_CONTAINER: 'visualizer-container',
   SPINNER_CONTAINER: 'spinner-container'

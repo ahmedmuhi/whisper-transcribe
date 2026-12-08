@@ -518,6 +518,65 @@ describe('AudioHandler Integration', () => {
       expect(audioHandler.audioChunks).toHaveLength(0);
     });
 
+    describe('unplugging the microphone mid-recording', () => {
+      let endedListeners;
+
+      beforeEach(() => {
+        endedListeners = [];
+        mockStream.getAudioTracks = vi.fn(() => [{
+          kind: 'audio',
+          addEventListener: vi.fn((event, listener) => {
+            if (event === 'ended') endedListeners.push(listener);
+          })
+        }]);
+      });
+
+      const recordOneChunk = async () => {
+        await audioHandler.startRecordingFlow();
+        mockMediaRecorder.state = 'recording';
+        mediaRecorderEventHandlers.dataavailable.forEach(handler => handler({ data: createAudioChunk(1024) }));
+      };
+
+      it('stops the recording and transcribes what was captured when the track ends', async () => {
+        mockMediaRecorder.stop = vi.fn(() => {
+          mockMediaRecorder.state = 'inactive';
+          mediaRecorderEventHandlers.stop.forEach(handler => handler());
+        });
+        await recordOneChunk();
+
+        endedListeners.forEach(listener => listener());
+
+        await vi.waitFor(() => expect(mockApiClient.transcribe).toHaveBeenCalledTimes(1));
+        expect(mockMediaRecorder.stop).toHaveBeenCalledTimes(1);
+        expect(audioHandler.timerInterval).toBeNull();
+      });
+
+      it('transcribes what was captured when the recorder stops by itself before the track reports it', async () => {
+        await recordOneChunk();
+
+        // The browser stops a recorder whose only track has ended.
+        mockMediaRecorder.state = 'inactive';
+        mediaRecorderEventHandlers.stop.forEach(handler => handler());
+        endedListeners.forEach(listener => listener());
+
+        await vi.waitFor(() => expect(mockApiClient.transcribe).toHaveBeenCalledTimes(1));
+        expect(mockMediaRecorder.stop).not.toHaveBeenCalled();
+        expect(audioHandler.timerInterval).toBeNull();
+      });
+
+      it('ignores a track that ends after the User pressed Stop', async () => {
+        await recordOneChunk();
+        await audioHandler.stopRecordingFlow();
+        const stopRequests = mockMediaRecorder.stop.mock.calls.length;
+
+        endedListeners.forEach(listener => listener());
+        mediaRecorderEventHandlers.stop.forEach(handler => handler());
+
+        await vi.waitFor(() => expect(mockApiClient.transcribe).toHaveBeenCalledTimes(1));
+        expect(mockMediaRecorder.stop).toHaveBeenCalledTimes(stopRequests);
+      });
+    });
+
     it('preserves an MP4 container selected by MediaRecorder', async () => {
       mockMediaRecorder.mimeType = 'audio/mp4';
 
