@@ -24,6 +24,7 @@ import {
     resolveInputDevice,
     savePreferredInputDevice
 } from './input-device.js';
+import { formatMicrophoneDiagnostics } from './microphone-diagnostics.js';
 import { APP_EVENTS, eventBus } from './event-bus.js';
 import { logger } from './logger.js';
 import { listModelAdapters, modelAdapterRegistry } from './model-adapters/index.js';
@@ -148,6 +149,7 @@ export class Settings {
         this.quickTranscribeStyleSelect = document.getElementById(ID.QUICK_TRANSCRIBE_STYLE_SELECT);
         this.inputDeviceSelect = document.getElementById(ID.INPUT_DEVICE);
         this.inputDevicePreferredMark = document.getElementById(ID.INPUT_DEVICE_PREFERRED_MARK);
+        this.copyDiagnosticsButton = document.getElementById(ID.COPY_MICROPHONE_DIAGNOSTICS);
         this.themeModeInputs = Array.from(document.querySelectorAll?.(
             'input[name="theme-mode"], input[name="theme-mode-quick"]'
         ) || []);
@@ -527,6 +529,8 @@ export class Settings {
             eventBus.emit(APP_EVENTS.DEVICE_CHANGED, { deviceId });
         });
 
+        this.copyDiagnosticsButton?.addEventListener('click', () => void this.copyMicrophoneDiagnostics());
+
         this.themeModeInputs.forEach((input) => {
             input.addEventListener('change', () => {
                 if (!input.checked || !THEME_MODES.includes(input.value)) return;
@@ -637,6 +641,25 @@ export class Settings {
         const { device, preferredConnected } = resolveInputDevice(devices, preferred);
         this.inputDeviceSelect.value = preferred && device ? device.deviceId : '';
         this._renderPreferredMark(preferredConnected);
+    }
+
+    /**
+     * Copies the microphone records to the clipboard, so the User can paste
+     * them into a report. The button's label says whether the copy worked.
+     */
+    async copyMicrophoneDiagnostics() {
+        const label = this.copyDiagnosticsButton?.querySelector('.btn-label');
+        let copied = false;
+        try {
+            await navigator.clipboard.writeText(formatMicrophoneDiagnostics());
+            copied = true;
+        } catch {
+            copied = false;
+        }
+        if (!label) return;
+        label.textContent = copied ? 'Copied ✓' : 'Copy failed';
+        clearTimeout(this._copyDiagnosticsTimer);
+        this._copyDiagnosticsTimer = setTimeout(() => { label.textContent = 'Copy'; }, 2000);
     }
 
     /** Shows the green check beside the list while the preferred microphone is in use. */

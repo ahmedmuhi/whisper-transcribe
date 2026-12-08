@@ -1,0 +1,169 @@
+/**
+ * @fileoverview A local record of how the last recordings used the microphone.
+ *
+ * Microphone failures come and go (a stuck level, audio that cannot be
+ * decoded), so each recording leaves one record: which microphone was asked
+ * for and which one the browser opened, how long after a microphone was
+ * plugged in or unplugged, the track's state and settings, a summary of the
+ * input level, and how the recording ended. The last records stay in this
+ * browser's localStorage, and the User copies them from Settings to report a
+ * failure. A record never holds audio, a transcript, a token, or a Target URI.
+ */
+
+import { APP_EVENTS, eventBus } from './event-bus.js';
+import { RECORDING_STATES, STORAGE_KEYS } from './constants.js';
+
+/** Records kept; older ones are dropped. */
+export const MICROPHONE_DIAGNOSTICS_LIMIT = 20;
+
+/** A level sample at or above this counts as pinned at full. */
+const PINNED_LEVEL = 0.99;
+
+/** A level sample below this counts as silent. */
+const SILENT_LEVEL = 0.02;
+
+/** Error text is cut to this length before it is kept. */
+const MAX_ERROR_TEXT = 200;
+
+let lastDeviceChangeAt = null;
+let current = null;
+let listening = false;
+const unsubscribers = [];
+
+function readRecords() {
+    try {
+        const records = JSON.parse(localStorage.getItem(STORAGE_KEYS.MICROPHONE_DIAGNOSTICS) || '[]');
+        return Array.isArray(records) ? records : [];
+    } catch {
+        return [];
+    }
+}
+
+function writeRecords(records) {
+    try {
+        localStorage.setItem(
+            STORAGE_KEYS.MICROPHONE_DIAGNOSTICS,
+            JSON.stringify(records.slice(-MICROPHONE_DIAGNOSTICS_LIMIT))
+        );
+    } catch {
+        // A full or blocked storage must never break a recording.
+    }
+}
+
+function round(value, digits = 3) {
+    return Math.round(value * 10 ** digits) / 10 ** digits;
+}
+
+function finish(outcome, detail = {}) {
+    if (!current) return;
+    const { levels, ...record } = current;
+    current = null;
+    record.endedAt = new Date().toISOString();
+    record.outcome = outcome;
+    if (detail.error) record.error = String(detail.error).slice(0, MAX_ERROR_TEXT);
+    record.level = levels.samples === 0 ? null : {
+        samples: levels.samples,
+        average: round(levels.sum / levels.samples),
+        pinnedShare: round(levels.pinned / levels.samples),
+        silentShare: round(levels.silent / levels.samples)
+    };
+    writeRecords([...readRecords(), record]);
+}
+
+/**
+ * Starts listening for microphone changes and for how recordings end.
+ * Safe to call more than once.
+ */
+export function initMicrophoneDiagnostics() {
+    if (listening) return;
+    listening = true;
+    const onDeviceChange = () => { lastDeviceChangeAt = Date.now(); };
+    navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange);
+    unsubscribers.push(
+        () => navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange),
+        eventBus.on(APP_EVENTS.UI_TRANSCRIPTION_READY, () => finish('transcribed')),
+        eventBus.on(APP_EVENTS.RECORDING_STATE_CHANGED, ({ newState, oldState, error } = {}) => {
+            if (newState === RECORDING_STATES.ERROR) finish('error', { error });
+            else if (newState === RECORDING_STATES.IDLE && oldState === RECORDING_STATES.CANCELLING) finish('cancelled');
+        })
+    );
+}
+
+/** Stops listening. For tests and teardown. */
+export function stopMicrophoneDiagnostics() {
+    unsubscribers.splice(0).forEach((off) => off?.());
+    listening = false;
+    lastDeviceChangeAt = null;
+    current = null;
+}
+
+/**
+ * Opens a record for a recording once the browser has handed over its stream.
+ *
+ * @param {Object} details
+ * @param {MediaStream} details.stream - The stream the browser opened
+ * @param {string} details.requested - 'preferred' or 'system-default'
+ * @param {string} [details.requestedLabel] - Label of the microphone asked for
+ * @param {boolean} [details.usedBrowserDefaults] - True when the app's constraints were rejected
+ */
+export function beginMicrophoneRecord({ stream, requested, requestedLabel = '', usedBrowserDefaults = false }) {
+    if (current) finish('superseded');
+    const track = stream?.getAudioTracks?.()?.[0];
+    const settings = track?.getSettings?.() || {};
+    current = {
+        startedAt: new Date().toISOString(),
+        msSinceDeviceChange: lastDeviceChangeAt === null ? null : Date.now() - lastDeviceChangeAt,
+        requested,
+        requestedLabel,
+        openedLabel: track?.label || '',
+        usedBrowserDefaults,
+        track: {
+            readyState: track?.readyState ?? null,
+            muted: track?.muted ?? null,
+            sampleRate: settings.sampleRate ?? null,
+            channelCount: settings.channelCount ?? null,
+            autoGainControl: settings.autoGainControl ?? null,
+            noiseSuppression: settings.noiseSuppression ?? null,
+            echoCancellation: settings.echoCancellation ?? null
+        },
+        events: [],
+        levels: { samples: 0, sum: 0, pinned: 0, silent: 0 }
+    };
+}
+
+/**
+ * Adds one input level sample, 0 to 1, from the level bars.
+ * @param {number} level
+ */
+export function noteMicrophoneLevel(level) {
+    if (!current || !Number.isFinite(level)) return;
+    const levels = current.levels;
+    levels.samples += 1;
+    levels.sum += level;
+    if (level >= PINNED_LEVEL) levels.pinned += 1;
+    if (level < SILENT_LEVEL) levels.silent += 1;
+}
+
+/**
+ * Notes something that happened during the recording, with its time from the start.
+ * @param {string} event - A short fixed name, such as 'track-ended'
+ */
+export function noteMicrophoneEvent(event) {
+    if (!current) return;
+    current.events.push({ event, atMs: Date.now() - Date.parse(current.startedAt) });
+}
+
+/** @returns {Array<Object>} The kept records, oldest first. */
+export function readMicrophoneDiagnostics() {
+    return readRecords();
+}
+
+/** @returns {string} The kept records as text to paste into a report. */
+export function formatMicrophoneDiagnostics() {
+    return JSON.stringify({
+        app: 'whisper-transcribe',
+        copiedAt: new Date().toISOString(),
+        userAgent: navigator.userAgent,
+        records: readRecords()
+    }, null, 2);
+}

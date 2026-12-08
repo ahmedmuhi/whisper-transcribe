@@ -3,6 +3,7 @@
  * Renders an amplitude waveform timeline that scrolls right-to-left,
  * inspired by the iPhone Voice Memos visualizer.
  */
+import { noteMicrophoneLevel } from './microphone-diagnostics.js';
 import { COLORS } from './constants.js';
 
 /** Coastal Teal fallbacks for environments that cannot compute styles. */
@@ -152,6 +153,7 @@ export class VisualizationController {
 
         this.sampleTimerId = setInterval(() => {
             const amplitude = this._sampleAmplitude();
+            noteMicrophoneLevel(amplitude);
             this.amplitudeHistory.push(amplitude);
             if (this.amplitudeHistory.length > this.maxBars) {
                 this.amplitudeHistory.shift();

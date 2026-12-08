@@ -22,6 +22,7 @@ import { RecordingStateMachine } from './recording-state-machine.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
+import { noteMicrophoneEvent } from './microphone-diagnostics.js';
 
 const ACTIVE_AUDIO_SAFETY_STATES = new Set([
     RECORDING_STATES.INITIALIZING,
@@ -431,7 +432,12 @@ export class AudioHandler {
         // Unplugging the microphone ends its track. The recording then stops as if
         // the User had pressed Stop, and what was captured is transcribed.
         stream.getAudioTracks?.().forEach(track => {
-            track.addEventListener?.('ended', () => void this.handleMicrophoneEnded(session));
+            track.addEventListener?.('ended', () => {
+                noteMicrophoneEvent('track-ended');
+                void this.handleMicrophoneEnded(session);
+            });
+            track.addEventListener?.('mute', () => noteMicrophoneEvent('track-muted'));
+            track.addEventListener?.('unmute', () => noteMicrophoneEvent('track-unmuted'));
         });
 
         recorder.start(250);
@@ -768,6 +774,7 @@ export class AudioHandler {
         const transcript = pieceCapture ? await this._finishRecordingPieces(pieceCapture) : null;
         let result;
         if (transcript === null) {
+            if (pieceCapture) noteMicrophoneEvent('sent-whole-recording');
             result = await this.pieceSender.sendWholeRecording(() => this.sendToAzureAPI(audioBlob));
         } else {
             this._deliverTranscript(transcript);
@@ -845,6 +852,7 @@ export class AudioHandler {
             finalPiece = await pieceCapture.finish();
         } catch (error) {
             logger.child('AudioHandler').warn('Uncompressed capture incomplete; sending the whole recording.', error?.name);
+            noteMicrophoneEvent('pieces-capture-incomplete');
             return null;
         } finally {
             pieceCapture.release();

@@ -4,6 +4,7 @@
 import { MESSAGES, DEFAULT_RESET_STATUS, STORAGE_KEYS, RECORDING_ENVIRONMENTS } from './constants.js';
 import { eventBus, APP_EVENTS } from './event-bus.js';
 import { readPreferredInputDevice, resolveInputDevice } from './input-device.js';
+import { beginMicrophoneRecord } from './microphone-diagnostics.js';
 import { logger } from './logger.js';
 import { errorHandler } from './error-handler.js';
 
@@ -172,6 +173,7 @@ export class PermissionManager {
             permLogger.debug('Requesting audio constraints:', audioConstraints);
 
             let stream;
+            let usedBrowserDefaults = false;
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
                     audio: audioConstraints
@@ -184,12 +186,19 @@ export class PermissionManager {
                     constraintError.name === 'NotSupportedError') {
                     permLogger.warn('Optimal audio constraints rejected, falling back to defaults');
                     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    usedBrowserDefaults = true;
                 } else {
                     throw constraintError;
                 }
             }
 
             this.microphoneStream = stream;
+            beginMicrophoneRecord({
+                stream,
+                requested: preferredConnected ? 'preferred' : 'system-default',
+                requestedLabel: device?.label || '',
+                usedBrowserDefaults
+            });
 
             // Log actual applied settings — browsers treat constraints as hints
             const track = stream.getAudioTracks?.()?.[0];

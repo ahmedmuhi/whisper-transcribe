@@ -11,6 +11,7 @@ import { SettingsSurface } from './settings-surface.js';
 import { AUTH_PRESENTATION_STATES } from './constants.js';
 import { SelectedAudioController } from './selected-audio-controller.js';
 import { AuthenticationService } from './authentication-service.js';
+import { initMicrophoneDiagnostics } from './microphone-diagnostics.js';
 
 /**
  * @fileoverview Application entry point: initializes core modules on DOMContentLoaded.
@@ -19,6 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     cleanupLegacyCredentials();
     logger.info('Initializing Speech-to-Text App...');
 
+    initMicrophoneDiagnostics();
     const authenticationService = new AuthenticationService();
     const authenticationInitialization = authenticationService.initialize();
     const settings = new Settings();
